@@ -81,7 +81,7 @@ SignToEnglish/
 | `common` | standard library, pydantic, numpy | anything else in the project |
 | `preprocess` | `common` | `data`, `models`, `train`, `eval`, `infer`, `serve` |
 | `data` | `common`, `preprocess.schema`, `preprocess.cache`, `preprocess.normalize` | `train`, `infer`, `serve` |
-| `record` | `common`, `preprocess.video_io`, `data.manifest`, `data.domain` | `models`, `train`, `infer`, `serve` |
+| `record` | `common`, `preprocess.video_io`, `data.manifest`, `data.domain`, `data.ratings` | `models`, `train`, `infer`, `serve` |
 | `models` | `common`, the third-party model code | `train`, `data`, `serve` |
 | `train` | `common`, `data`, `models`, `eval` | `infer`, `serve` |
 | `eval` | `common`, `data`, `models`, `infer` | `train`, `serve` |

@@ -179,7 +179,7 @@ def session_rank(sentence_ids: Sequence[str], session_id: str, shuffle: bool) ->
 # --------------------------------------------------------------------------------------
 
 
-def _check_label(name: str, value: str) -> str:
+def check_label(name: str, value: str) -> str:
     if not value or any(not (c.isalnum() or c in "-_.") for c in value) or value.startswith("."):
         raise RecorderError(f"{name} {value!r} may contain only letters, digits, '-', '_', and '.'")
     return value
@@ -205,6 +205,7 @@ class Recorder:
         tags: Sequence[str] = (),
         settings: RecorderSettings | None = None,
         log: Callable[[str], None] = print,
+        on_saved: Callable[[ClipRow | ContinuousRow], None] | None = None,
     ) -> None:
         if not prompts:
             raise RecorderError("no sentences to record")
@@ -213,13 +214,14 @@ class Recorder:
         self.source = source
         self.ui = ui
         self.data_root = Path(data_root)
-        self.signer_id = _check_label("signer id", signer_id)
-        self.session_id = _check_label("session id", session_id)
+        self.signer_id = check_label("signer id", signer_id)
+        self.session_id = check_label("session id", session_id)
         self.sign_language = sign_language
         self.text_language = text_language
         self.tags = tuple(tags)
         self.settings = settings or RecorderSettings()
         self.log = log
+        self.on_saved = on_saved  # called with each row right after it is written
         self.clip_manifest = manifest_path(self.data_root, DATASET, TAKES)
         self.continuous_manifest = manifest_path(self.data_root, DATASET, TAKES, "continuous")
         self._writer: ClipWriter | None = None
@@ -463,6 +465,8 @@ class Recorder:
             tags=self.tags,
         )
         append_row(self.clip_manifest, row)
+        if self.on_saved is not None:
+            self.on_saved(row)
         self.log(
             f"saved {rel_path}  {writer.n_frames} frames, {writer.last_ms / 1000:.1f} s, "
             f"{_rate(writer):.1f} frames/s measured"
@@ -644,6 +648,8 @@ class Recorder:
             ),
         )
         append_row(self.continuous_manifest, row)
+        if self.on_saved is not None:
+            self.on_saved(row)
         self.log(
             f"saved {rel_path}  {writer.n_frames} frames, {writer.last_ms / 1000:.1f} s, "
             f"{_rate(writer):.1f} frames/s measured, "

@@ -1,0 +1,590 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SignToEnglish Studio</title>
+<style>
+/* Layout: camera stage and its controls on the left, the library of takes on the right;
+   stacked on narrow windows. Everything is local: no web fonts, no outside scripts. */
+:root {
+  --bg: #eef1f5; --surface: #ffffff; --raised: #f6f8fb; --fg: #151a24; --muted: #5b6477;
+  --line: #d7dce6; --accent: #2456a6; --accent-fg: #ffffff; --accent-soft: #e3ebf8;
+  --rec: #cc3526; --good: #1f8a4c; --ok: #2f6fd0; --unsure: #b7791f; --warn-bg: #fff4dc;
+  --stage: #0d1016; --stage-fg: #f3f5f9; --stage-dim: rgba(13,16,22,0.62); --yellow: #ffd34d;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1218; --surface: #171b23; --raised: #1d222c; --fg: #e6e9f0; --muted: #98a1b3;
+    --line: #2a303c; --accent: #7fa3ec; --accent-fg: #0f1218; --accent-soft: #1c2741;
+    --rec: #ff6b5b; --good: #5fd18e; --ok: #7fa8f0; --unsure: #f0b44c; --warn-bg: #3a2f17;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }  /* elements below set their own display */
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 15px/1.5 var(--font); }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+kbd { font: 600 0.75em var(--mono); border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; opacity: 0.75; margin-left: 6px; }
+
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 12px 20px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.brand { font-weight: 700; font-size: 1.05rem; display: flex; align-items: center; gap: 8px; margin-right: auto; }
+.brand i { width: 10px; height: 10px; border-radius: 50%; background: var(--rec); }
+.field { display: flex; align-items: center; gap: 6px; font-size: 0.88rem; color: var(--muted); }
+.field input { width: 130px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); color: var(--fg); }
+.chip { font-size: 0.82rem; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.chip.ok { color: var(--good); border-color: var(--good); }
+.chip.bad { color: var(--rec); border-color: var(--rec); }
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 7px 14px; }
+.btn:hover { background: var(--raised); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+main { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); gap: 20px; padding: 20px; max-width: 1500px; margin: 0 auto; }
+@media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+.col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+/* stage */
+.stage { position: relative; aspect-ratio: 16 / 9; background: var(--stage); color: var(--stage-fg); border-radius: 12px; overflow: hidden; }
+.stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.bar { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 12px; padding: 8px 14px; background: var(--stage-dim); font-size: 0.92rem; }
+.bar .heading { font-family: var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.rec { margin-left: auto; color: #ff5a4a; font-weight: 700; display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.rec::before { content: ""; width: 11px; height: 11px; border-radius: 50%; background: #ff5a4a; animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0.2; } }
+@media (prefers-reduced-motion: reduce) { .rec::before { animation: none; } }
+.big { position: absolute; inset: 0; display: grid; place-items: center; font-size: clamp(64px, 16vw, 180px); font-weight: 800; color: var(--yellow); text-shadow: 0 4px 24px rgba(0,0,0,0.6); }
+.band { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 16px 14px; background: var(--stage-dim); display: flex; flex-direction: column; gap: 3px; }
+.band .text { font-size: clamp(18px, 2.4vw, 28px); font-weight: 700; line-height: 1.25; }
+.band .detail { font-size: 0.92rem; opacity: 0.85; }
+.band .notice { font-size: 0.92rem; color: var(--yellow); }
+.idle-msg { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; }
+.idle-msg div { background: var(--stage-dim); padding: 16px 20px; border-radius: 10px; max-width: 520px; }
+
+/* controls */
+.controls { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.big-btn { border: 0; border-radius: 10px; padding: 14px 22px; font-size: 1.05rem; font-weight: 700; background: var(--accent); color: var(--accent-fg); }
+.big-btn.secondary { background: var(--raised); color: var(--fg); border: 1px solid var(--line); }
+.big-btn.danger { background: var(--rec); color: #fff; }
+.big-btn.good { background: var(--good); color: #fff; }
+.big-btn.ok { background: var(--ok); color: #fff; }
+.big-btn.unsure { background: var(--unsure); color: #fff; }
+.big-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.label { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+.choice { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px; background: var(--raised); min-width: 0; }
+.choice h3 { margin: 0; font-size: 1rem; }
+.choice p { margin: 0; font-size: 0.86rem; color: var(--muted); }
+.choice input[type=number] { width: 70px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.picked { font-size: 0.9rem; }
+.picked b { font-family: var(--mono); }
+.msg { padding: 10px 12px; border-radius: 8px; font-size: 0.92rem; }
+.msg.error { background: var(--warn-bg); border: 1px solid var(--unsure); }
+.msg.info { background: var(--accent-soft); }
+.log { font: 0.78rem/1.5 var(--mono); color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+details.how summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; }
+details.how ol { margin: 8px 0 0; padding-left: 1.3em; font-size: 0.9rem; }
+
+/* library */
+.library { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; display: flex; flex-direction: column; min-height: 0; max-height: calc(100vh - 110px); }
+@media (max-width: 980px) { .library { max-height: none; } }
+.lib-head { padding: 14px 14px 10px; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid var(--line); }
+.lib-head h2 { margin: 0; font-size: 1.1rem; }
+.stats { font-size: 0.88rem; color: var(--muted); }
+.stats b { color: var(--fg); font-variant-numeric: tabular-nums; }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.filters button { border: 1px solid var(--line); background: var(--raised); border-radius: 999px; padding: 3px 12px; font-size: 0.85rem; }
+.filters button[aria-pressed=true] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.search { padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); width: 100%; }
+.list { overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
+.item { border: 1px solid transparent; border-radius: 10px; }
+.item.open { border-color: var(--line); background: var(--raised); }
+.item-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding-right: 10px; border-radius: 10px; }
+.item-row:hover { background: var(--raised); }
+.item-toggle { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 10px; align-items: center; padding: 8px 10px; width: 100%; min-width: 0; text-align: left; background: none; border: 0; border-radius: 10px; }
+.sid { font: 600 0.82rem var(--mono); color: var(--muted); }
+.stext { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dots { display: flex; gap: 3px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--muted); }
+.dot.good { background: var(--good); border-color: var(--good); }
+.dot.ok { background: var(--ok); border-color: var(--ok); }
+.dot.unsure { background: var(--unsure); border-color: var(--unsure); }
+.dot.none { background: var(--muted); }
+.new { font-size: 0.72rem; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: 0.05em; }
+.detail-box { padding: 4px 12px 12px 64px; display: flex; flex-direction: column; gap: 8px; font-size: 0.9rem; }
+@media (max-width: 520px) { .detail-box { padding-left: 12px; } }
+.kv { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 4px 10px; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; overflow-wrap: anywhere; }
+.signs { display: flex; flex-wrap: wrap; gap: 4px; }
+.signs span { font: 600 0.75rem var(--mono); background: var(--accent-soft); border-radius: 4px; padding: 1px 6px; }
+.role { font-size: 0.75rem; font-weight: 700; border-radius: 999px; padding: 1px 8px; border: 1px solid var(--line); }
+.takes { display: flex; flex-direction: column; gap: 6px; }
+.take { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); }
+.take .what { font-size: 0.84rem; color: var(--muted); margin-right: auto; min-width: 0; overflow-wrap: anywhere; }
+.rate { display: flex; gap: 4px; }
+.rate button { border: 1px solid var(--line); background: var(--raised); border-radius: 6px; padding: 2px 8px; font-size: 0.8rem; }
+.rate button[aria-pressed=true].good { background: var(--good); color: #fff; border-color: var(--good); }
+.rate button[aria-pressed=true].ok { background: var(--ok); color: #fff; border-color: var(--ok); }
+.rate button[aria-pressed=true].unsure { background: var(--unsure); color: #fff; border-color: var(--unsure); }
+.play { border: 0; background: var(--accent); color: var(--accent-fg); border-radius: 6px; padding: 3px 10px; font-size: 0.85rem; font-weight: 600; }
+.empty { color: var(--muted); padding: 20px; text-align: center; }
+
+/* player */
+dialog { border: 0; border-radius: 14px; padding: 0; background: var(--surface); color: var(--fg); width: min(900px, 94vw); }
+dialog::backdrop { background: rgba(0,0,0,0.6); }
+.player-head { display: flex; align-items: center; gap: 12px; padding: 10px 14px; }
+.player-head b { margin-right: auto; overflow-wrap: anywhere; }
+dialog video { display: block; width: 100%; max-height: 72vh; background: #000; }
+.player-note { padding: 8px 14px 12px; font-size: 0.85rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><i aria-hidden="true"></i>SignToEnglish Studio</div>
+  <label class="field">Signer id <input id="signer" autocomplete="off" placeholder="e.g. ab"></label>
+  <label class="field">Session <input id="session" autocomplete="off" value="home"></label>
+  <span class="chip" id="session-id" title="The date is added for you">–</span>
+  <span class="chip" id="camera-chip">camera…</span>
+  <button class="btn" id="check-btn" type="button">Check recordings</button>
+</header>
+
+<main>
+  <div class="col">
+    <div class="stage" id="stage">
+      <img id="preview" alt="Camera preview, mirrored like a mirror">
+      <div class="bar" id="bar" hidden><span class="heading" id="heading"></span><span class="rec" id="rec" hidden></span></div>
+      <div class="big" id="big" hidden></div>
+      <div class="band" id="band" hidden>
+        <div class="text" id="text"></div>
+        <div class="detail" id="detail"></div>
+        <div class="notice" id="notice"></div>
+      </div>
+      <div class="idle-msg" id="camera-off" hidden><div><p id="camera-error"></p><button class="big-btn" id="camera-retry" type="button">Try the camera again</button></div></div>
+    </div>
+
+    <div class="controls" id="controls"></div>
+    <div id="messages"></div>
+
+    <details class="how">
+      <summary>How a take works</summary>
+      <ol>
+        <li>Hands down at rest. Press <b>Start</b> (or Space).</li>
+        <li>A 3-second countdown. Nothing is recorded yet.</li>
+        <li>Red REC: sign the sentence at your normal pace.</li>
+        <li>Hands back to rest, hold still about 1 second, then <b>Stop</b> (or Space).</li>
+        <li>Keep it as <b>Good</b>, <b>OK</b> or <b>Unsure</b> (keys 1, 2, 3), or <b>Redo</b> it.</li>
+      </ol>
+    </details>
+    <div class="log" id="log"></div>
+  </div>
+
+  <aside class="library" aria-label="Library of recordings">
+    <div class="lib-head">
+      <h2>Library</h2>
+      <div class="stats" id="stats">Loading…</div>
+      <div class="filters" role="group" aria-label="Show">
+        <button type="button" data-filter="all" aria-pressed="true">All</button>
+        <button type="button" data-filter="none" aria-pressed="false">No video yet</button>
+        <button type="button" data-filter="under" aria-pressed="false">Under goal</button>
+        <button type="button" data-filter="continuous" aria-pressed="false">Continuous</button>
+      </div>
+      <input class="search" id="search" type="search" placeholder="Search sentences or ids" autocomplete="off">
+    </div>
+    <div class="list" id="list"></div>
+  </aside>
+</main>
+
+<dialog id="player">
+  <div class="player-head"><b id="player-title"></b><button class="btn" type="button" id="player-close">Close</button></div>
+  <video id="video" controls playsinline></video>
+  <div class="player-note" id="player-note"></div>
+</dialog>
+
+<script>
+(function () {
+  "use strict";
+  var TOKEN = new URLSearchParams(location.search).get("t") || "";
+  var $ = function (id) { return document.getElementById(id); };
+  var state = null, library = null, libraryVersion = -1, replaySeen = null;
+  var filter = "all", openId = null, picked = null, busy = false;
+  var notice = null;   // {kind, text}
+  var segmentEnd = null;
+  var RATING_LABEL = { good: "Good", ok: "OK", unsure: "Unsure" };
+
+  function store(key, value) { try { if (value === undefined) return localStorage.getItem(key); localStorage.setItem(key, value); } catch (e) { return null; } }
+
+  function api(path, body) {
+    var options = { method: body === undefined ? "GET" : "POST", headers: { "X-Studio-Token": TOKEN } };
+    if (body !== undefined) { options.headers["Content-Type"] = "application/json"; options.body = JSON.stringify(body); }
+    return fetch(path, options).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (data) {
+        if (!r.ok) { throw new Error(typeof data.detail === "string" ? data.detail : "Something went wrong (" + r.status + ")."); }
+        return data;
+      });
+    });
+  }
+  function media(path) { return "/media/" + path.split("/").map(encodeURIComponent).join("/") + "?t=" + encodeURIComponent(TOKEN); }
+  function el(tag, attrs, children) {
+    var node = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === "text") node.textContent = attrs[k];
+      else if (k === "class") node.className = attrs[k];
+      else if (k.slice(0, 2) === "on") node.addEventListener(k.slice(2), attrs[k]);
+      else node.setAttribute(k, attrs[k]);
+    });
+    (children || []).forEach(function (c) { if (c) node.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
+    return node;
+  }
+  function say(kind, text) { notice = text ? { kind: kind, text: text } : null; renderMessages(); }
+  function fail(err) { say("error", err.message || String(err)); }
+
+  // ---- live stream -----------------------------------------------------------------
+  var lastUrl = null;
+  function connect() {
+    var proto = location.protocol === "https:" ? "wss:" : "ws:";
+    var ws = new WebSocket(proto + "//" + location.host + "/ws?t=" + encodeURIComponent(TOKEN));
+    ws.binaryType = "blob";
+    ws.onmessage = function (event) {
+      if (typeof event.data === "string") { onState(JSON.parse(event.data)); return; }
+      var url = URL.createObjectURL(event.data);
+      $("preview").src = url;
+      if (lastUrl) URL.revokeObjectURL(lastUrl);
+      lastUrl = url;
+    };
+    ws.onclose = function () { setTimeout(connect, 1000); };
+  }
+
+  function onState(next) {
+    var first = state === null;
+    state = next;
+    if (first) {
+      var savedSigner = store("s2e-studio-signer");
+      if (!state.signer_id && savedSigner) { saveSettings(savedSigner, null); }
+      replaySeen = state.replay_seq;
+    }
+    if (document.activeElement !== $("signer")) $("signer").value = state.signer_id || $("signer").value;
+    if (document.activeElement !== $("session")) $("session").value = state.session_label;
+    $("session-id").textContent = state.session_id;
+    var cam = state.camera || {};
+    var chip = $("camera-chip");
+    chip.className = "chip " + (cam.ok ? (cam.low_fps ? "bad" : "ok") : "bad");
+    chip.textContent = cam.ok ? ("camera " + (cam.size || "on") + (cam.fps ? " · " + cam.fps + " fps" : "")) : "camera off";
+    $("camera-off").hidden = !!cam.ok;
+    $("camera-error").textContent = cam.error || "";
+    renderStage();
+    renderControls();
+    renderMessages();
+    $("log").textContent = (state.log || []).join("\n");
+    if (state.library_version !== libraryVersion) loadLibrary();
+    if (state.replay_seq !== replaySeen) {
+      replaySeen = state.replay_seq;
+      if (state.mode !== "idle") openPlayer("Replay of this take", "/api/replay?seq=" + state.replay_seq + "&t=" + encodeURIComponent(TOKEN), null, "This take is not kept yet. Close the player, then keep it or redo it.");
+    }
+  }
+
+  function renderStage() {
+    var o = state.overlay, running = state.mode !== "idle" && o;
+    $("bar").hidden = !running; $("band").hidden = !running;
+    $("big").hidden = !(running && o.big);
+    if (!running) return;
+    $("heading").textContent = o.heading;
+    $("rec").hidden = o.state !== "recording";
+    $("rec").textContent = o.elapsed_ms != null && o.elapsed_ms >= 0 ? "REC " + (o.elapsed_ms / 1000).toFixed(1) + " s" : "REC";
+    $("big").textContent = o.big || "";
+    $("text").textContent = o.text;
+    $("detail").textContent = (o.detail || []).join("   ·   ");
+    $("notice").textContent = o.notice || "";
+  }
+
+  // ---- controls ----------------------------------------------------------------------
+  function bigBtn(label, key, cls, handler, disabled) {
+    // Give up focus after a click: a focused button would be pressed again by the Space
+    // key, which also stops and starts takes.
+    var onClick = function (e) { e.currentTarget.blur(); handler(); };
+    var b = el("button", { type: "button", class: "big-btn " + (cls || ""), onclick: onClick }, [label, key ? el("kbd", { text: key }) : null]);
+    if (disabled) b.disabled = true;
+    return b;
+  }
+  function press(key) { api("/api/key", { key: key }).catch(fail); }
+  function keep(rating) { api("/api/keep", { rating: rating }).catch(fail); }
+
+  // Rebuilt only when what can be pressed changes: rebuilding on every frame would swallow
+  // clicks that land between two updates.
+  var controlsKey = null;
+  function renderControls(force) {
+    var o = state.overlay, mode = state.mode;
+    var key = [mode, o ? o.state : "", state.signer_id, !!(state.camera && state.camera.ok), picked, library ? 1 : 0].join("|");
+    if (!force && key === controlsKey) return;
+    controlsKey = key;
+    var box = $("controls");
+    box.textContent = "";
+    if (mode === "idle" || !o) { renderIdle(box); return; }
+    var continuous = mode === "continuous";
+    if (o.state === "prompt") {
+      box.appendChild(el("div", { class: "label", text: "Hands down at rest, then start" }));
+      box.appendChild(el("div", { class: "row" }, [
+        bigBtn("Start", "Space", "", function () { press("space"); }),
+        bigBtn(continuous ? "Other sentences" : "Skip this sentence", "N", "secondary", function () { press("n"); }),
+        bigBtn("End sitting", "Q", "secondary", function () { press("q"); })
+      ]));
+    } else if (o.state === "countdown") {
+      box.appendChild(el("div", { class: "label", text: "Get ready. Nothing is recorded yet" }));
+      box.appendChild(el("div", { class: "row" }, [bigBtn("Cancel", "Esc", "secondary", function () { press("esc"); })]));
+    } else if (o.state === "recording") {
+      box.appendChild(el("div", { class: "label", text: continuous ? "After each sentence: hands to rest, then press" : "Sign, return to rest, hold 1 second, then stop" }));
+      box.appendChild(el("div", { class: "row" }, [
+        bigBtn(continuous ? "Sentence ended" : "Stop", "Space", "danger", function () { press("space"); }),
+        bigBtn("Start over", "R", "secondary", function () { press("r"); })
+      ]));
+    } else if (o.state === "review") {
+      box.appendChild(el("div", { class: "label", text: "How was it? Keep it as" }));
+      box.appendChild(el("div", { class: "row" }, [
+        bigBtn("Good", "1", "good", function () { keep("good"); }),
+        bigBtn("OK", "2", "ok", function () { keep("ok"); }),
+        bigBtn("Unsure", "3", "unsure", function () { keep("unsure"); })
+      ]));
+      box.appendChild(el("div", { class: "row" }, [
+        bigBtn("Redo", "R", "secondary", function () { press("r"); }),
+        bigBtn("Watch it", "P", "secondary", function () { press("p"); }),
+        bigBtn(continuous ? "Drop, other sentences" : "Drop, skip sentence", "N", "secondary", function () { press("n"); })
+      ]));
+    }
+  }
+
+  function numberInput(id, value) {
+    var saved = store("s2e-studio-" + id);
+    return el("input", { type: "number", id: id, min: "1", max: "500", value: saved || String(value), onchange: function (e) { store("s2e-studio-" + id, e.target.value); } });
+  }
+  function readNumber(id) { var v = parseInt($(id).value, 10); return isNaN(v) ? undefined : v; }
+  function start(body) {
+    if (busy) return;
+    busy = true; say(null, null);
+    api("/api/start", body).catch(fail).then(function () { busy = false; });
+  }
+
+  function renderIdle(box) {
+    var ready = !!state.signer_id && state.camera && state.camera.ok;
+    if (!state.signer_id) box.appendChild(el("div", { class: "msg info", text: "Type your signer id at the top (your initials, the same every time) to start." }));
+    box.appendChild(el("div", { class: "label", text: "What to record" }));
+    var choices = el("div", { class: "choices" });
+    var pickedSentence = picked && library ? library.sentences.find(function (s) { return s.id === picked; }) : null;
+    choices.appendChild(el("div", { class: "choice" }, [
+      el("h3", { text: "Auto" }),
+      el("p", { text: "The tool picks sentences with the fewest takes first. Good for a short sitting." }),
+      el("label", { class: "row" }, ["Stop after ", numberInput("auto-count", 20), " kept takes"]),
+      bigBtn("Start auto", "", "", function () { start({ mode: "auto", count: readNumber("auto-count") }); }, !ready)
+    ]));
+    choices.appendChild(el("div", { class: "choice" }, [
+      el("h3", { text: "One sentence" }),
+      pickedSentence
+        ? el("p", { class: "picked" }, [el("b", { text: pickedSentence.id }), " " + pickedSentence.text])
+        : el("p", { text: "Press Pick next to a sentence in the library." }),
+      el("label", { class: "row" }, [numberInput("sentence-takes", 1), " take(s) of it"]),
+      bigBtn("Record this sentence", "", "", function () { start({ mode: "sentence", sentence_id: picked, takes: readNumber("sentence-takes") }); }, !ready || !pickedSentence)
+    ]));
+    choices.appendChild(el("div", { class: "choice" }, [
+      el("h3", { text: "Continuous" }),
+      el("p", { text: "Four sentences in a row. Press Space each time a sentence ends." }),
+      el("label", { class: "row" }, ["Stop after ", numberInput("cont-count", 2), " kept takes"]),
+      bigBtn("Start continuous", "", "", function () { start({ mode: "continuous", count: readNumber("cont-count") }); }, !ready)
+    ]));
+    box.appendChild(choices);
+  }
+
+  function renderMessages() {
+    var box = $("messages");
+    box.textContent = "";
+    if (state && state.error) box.appendChild(el("div", { class: "msg error", text: state.error }));
+    if (state && state.last_run && state.mode === "idle") {
+      var r = state.last_run;
+      box.appendChild(el("div", { class: "msg info", text: "Sitting finished: " + r.kept + " kept, " + r.redone + " redone, " + r.dropped + " dropped. Everything you kept is saved." }));
+    }
+    if (notice) box.appendChild(el("div", { class: "msg " + (notice.kind || "info"), text: notice.text }));
+  }
+
+  // ---- settings ----------------------------------------------------------------------
+  function saveSettings(signer, session) {
+    var body = {};
+    if (signer !== null) body.signer_id = signer;
+    if (session !== null) body.session_label = session;
+    return api("/api/settings", body).then(function (s) {
+      if (s.signer_id) store("s2e-studio-signer", s.signer_id);
+      say(null, null);
+    }).catch(fail);
+  }
+  $("signer").addEventListener("change", function (e) { saveSettings(e.target.value, null); });
+  $("session").addEventListener("change", function (e) { saveSettings(null, e.target.value); });
+  $("camera-retry").addEventListener("click", function () {
+    say("info", "Opening the camera…");
+    api("/api/camera", {}).then(function (c) { say(c.ok ? null : "error", c.ok ? null : c.error); }).catch(fail);
+  });
+  $("check-btn").addEventListener("click", function () {
+    say("info", "Checking every recording…");
+    api("/api/validate", {}).then(function (r) {
+      if (r.ok) say("info", r.n_rows ? "All " + r.n_rows + " recordings check out. VALID." : "No recordings yet.");
+      else say("error", "INVALID: " + r.n_errors + " problem(s). " + r.errors.slice(0, 3).join(" | "));
+    }).catch(fail);
+  });
+
+  // ---- library -----------------------------------------------------------------------
+  var libraryLoading = false;
+  function loadLibrary() {
+    if (libraryLoading) return;
+    libraryLoading = true;
+    libraryVersion = state ? state.library_version : 0;  // set first: no request storm on failure
+    api("/api/library").then(function (lib) { library = lib; renderLibrary(); if (state) renderControls(true); })
+      .catch(fail).then(function () { libraryLoading = false; });
+  }
+  document.querySelectorAll(".filters button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      filter = b.getAttribute("data-filter");
+      document.querySelectorAll(".filters button").forEach(function (o) { o.setAttribute("aria-pressed", String(o === b)); });
+      renderLibrary();
+    });
+  });
+  $("search").addEventListener("input", renderLibrary);
+
+  function dots(sentence, goal) {
+    var mine = sentence.takes.filter(function (t) { return !library.signer_id || t.signer_id === library.signer_id; });
+    var box = el("span", { class: "dots", title: mine.length + " of " + goal + " takes kept" });
+    for (var i = 0; i < Math.max(goal, mine.length); i++) box.appendChild(el("span", { class: "dot " + (i < mine.length ? (mine[i].rating || "none") : "") }));
+    return box;
+  }
+  function rateButtons(take) {
+    return el("span", { class: "rate", role: "group", "aria-label": "Your rating" }, ["good", "ok", "unsure"].map(function (r) {
+      return el("button", { type: "button", class: r, "aria-pressed": String(take.rating === r), onclick: function () {
+        api("/api/rate", { row_id: take.id, rating: r }).catch(fail);
+      } }, [RATING_LABEL[r]]);
+    }));
+  }
+  function takeLine(take, label, onPlay) {
+    return el("div", { class: "take" }, [
+      el("span", { class: "what", text: label }),
+      rateButtons(take),
+      el("button", { type: "button", class: "play", onclick: onPlay }, ["▶ Play"])
+    ]);
+  }
+  function sourceNode(source) {
+    if (!source) return el("span", { style: "color:var(--muted)", text: "not written yet" });
+    if (/^https?:\/\//i.test(source.trim())) return el("a", { href: source.trim(), target: "_blank", rel: "noopener" }, [source.trim()]);
+    return document.createTextNode(source);
+  }
+
+  function renderLibrary() {
+    var list = $("list");
+    list.textContent = "";
+    if (!library) return;
+    var goal = library.goal, sentences = library.sentences;
+    var withVideo = sentences.filter(function (s) { return s.n_mine > 0; }).length;
+    var kept = sentences.reduce(function (a, s) { return a + s.n_mine; }, 0);
+    var atGoal = sentences.filter(function (s) { return s.n_mine >= goal; }).length;
+    $("stats").textContent = "";
+    $("stats").append(el("b", { text: String(withVideo) }), " of " + sentences.length + " sentences have a video · ",
+      el("b", { text: String(kept) }), " kept takes · ", el("b", { text: String(atGoal) }), " at the goal of " + goal + " · ",
+      el("b", { text: String(library.continuous.length) }), " continuous");
+
+    var q = $("search").value.trim().toLowerCase();
+    if (filter === "continuous") {
+      var conts = library.continuous.filter(function (c) {
+        return !q || c.segments.some(function (s) { return s.text.toLowerCase().indexOf(q) >= 0 || (s.sentence_id || "").toLowerCase().indexOf(q) >= 0; });
+      });
+      if (!conts.length) { list.appendChild(el("div", { class: "empty", text: "No continuous takes yet." })); return; }
+      conts.slice().reverse().forEach(function (c) {
+        list.appendChild(el("div", { class: "item open" }, [el("div", { class: "detail-box", style: "padding-left:12px" }, [
+          takeLine(c, c.session_id + " · take " + c.take + " · signer " + c.signer_id, function () {
+            openPlayer("Continuous take " + c.take, media(c.path), null, c.segments.map(function (s, i) { return (i + 1) + ". " + s.text + " (" + (s.start_ms / 1000).toFixed(1) + "–" + (s.end_ms / 1000).toFixed(1) + " s)"; }).join("   "));
+          }),
+          el("div", { class: "detail", text: c.segments.map(function (s, i) { return (i + 1) + ". " + s.text; }).join("   ") })
+        ])]));
+      });
+      return;
+    }
+    var shown = sentences.filter(function (s) {
+      if (filter === "none" && s.n_mine > 0) return false;
+      if (filter === "under" && s.n_mine >= goal) return false;
+      return !q || s.text.toLowerCase().indexOf(q) >= 0 || s.id.toLowerCase().indexOf(q) >= 0 || (s.asl || "").toLowerCase().indexOf(q) >= 0;
+    });
+    if (!shown.length) { list.appendChild(el("div", { class: "empty", text: filter === "none" ? "Every sentence has at least one video." : "Nothing matches." })); return; }
+    shown.forEach(function (s) {
+      var open = openId === s.id;
+      var right = el("span", { class: "row", style: "gap:8px" }, [
+        s.n_mine === 0 ? el("span", { class: "new", text: "no video" }) : dots(s, goal),
+        el("button", { type: "button", class: "btn", style: "padding:3px 10px", onclick: function (e) {
+          e.stopPropagation(); picked = s.id; renderControls(true); renderLibrary(); say("info", "Picked " + s.id + ". Press Record this sentence when you're ready.");
+        } }, [picked === s.id ? "Picked" : "Pick"])
+      ]);
+      var toggle = el("button", { type: "button", class: "item-toggle", "aria-expanded": String(open), onclick: function () { openId = open ? null : s.id; renderLibrary(); } }, [
+        el("span", { class: "sid", text: s.id }), el("span", { class: "stext", text: s.text, title: s.text })
+      ]);
+      var row = el("div", { class: "item-row" }, [toggle, right]);
+      var item = el("div", { class: "item" + (open ? " open" : "") }, [row]);
+      if (open) {
+        var box = el("div", { class: "detail-box" });
+        box.appendChild(el("dl", { class: "kv" }, [
+          el("dt", { text: "English" }), el("dd", { text: s.text }),
+          el("dt", { text: "ASL version" }), el("dd", {}, [s.asl ? s.asl : el("span", { style: "color:var(--muted)", text: "not written yet" })]),
+          el("dt", { text: "Signs" }), el("dd", {}, [el("span", { class: "signs" }, s.signs.map(function (g) { return el("span", { text: g }); }))]),
+          el("dt", { text: "Learned from" }), el("dd", {}, [sourceNode(s.source)]),
+          el("dt", { text: "Used for" }), el("dd", {}, [el("span", { class: "role", text: s.role === "train" ? "training" : "testing new sentences (never trained on)" })])
+        ]));
+        var takes = el("div", { class: "takes" });
+        if (!s.takes.length) takes.appendChild(el("div", { class: "detail", text: "No takes yet." }));
+        s.takes.forEach(function (t) {
+          takes.appendChild(takeLine(t, t.session_id + " · take " + t.take + " · signer " + t.signer_id + (t.show_conditions ? " · demo-day setup" : ""), function () {
+            openPlayer(s.id + ": " + s.text, media(t.path), null, s.asl ? "ASL: " + s.asl : "");
+          }));
+        });
+        s.continuous.forEach(function (c) {
+          takes.appendChild(takeLine(c, "in continuous take " + c.take + " (" + c.session_id + ") at " + (c.start_ms / 1000).toFixed(1) + "–" + (c.end_ms / 1000).toFixed(1) + " s", function () {
+            openPlayer(s.id + ": " + s.text, media(c.path), [c.start_ms, c.end_ms], "Part of continuous take " + c.take + ".");
+          }));
+        });
+        box.appendChild(takes);
+        item.appendChild(box);
+      }
+      list.appendChild(item);
+    });
+  }
+
+  // ---- player ------------------------------------------------------------------------
+  var video = $("video");
+  function openPlayer(title, src, range, note) {
+    $("player-title").textContent = title;
+    $("player-note").textContent = note || "";
+    segmentEnd = range ? range[1] / 1000 : null;
+    video.src = src;
+    video.onloadedmetadata = function () { if (range) video.currentTime = range[0] / 1000; video.play().catch(function () {}); };
+    if (!$("player").open) $("player").showModal();
+  }
+  video.addEventListener("timeupdate", function () { if (segmentEnd !== null && video.currentTime >= segmentEnd) { video.pause(); } });
+  function closePlayer() { video.pause(); video.removeAttribute("src"); video.load(); if ($("player").open) $("player").close(); }
+  $("player-close").addEventListener("click", closePlayer);
+  $("player").addEventListener("close", function () { video.pause(); });
+
+  // ---- keyboard ----------------------------------------------------------------------
+  document.addEventListener("keydown", function (e) {
+    var tag = (e.target.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea" || e.metaKey || e.ctrlKey || e.altKey) return;
+    if ($("player").open) return;  // the dialog handles its own keys; Esc closes it
+    if (!state || state.mode === "idle" || !state.overlay) return;
+    var s = state.overlay.state, key = e.key;
+    if (key === " ") { e.preventDefault(); if (s !== "review") press("space"); return; }
+    if (key === "Escape") { press("esc"); return; }
+    if (s === "review" && (key === "1" || key === "2" || key === "3")) { keep({ "1": "good", "2": "ok", "3": "unsure" }[key]); return; }
+    var lower = key.toLowerCase();
+    if (["r", "p", "n", "q"].indexOf(lower) >= 0) press(lower);
+  });
+
+  if (!TOKEN) say("error", "Open the studio from the address that `s2e studio` printed in Terminal.");
+  connect();
+})();
+</script>
+</body>
+</html>

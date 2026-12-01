@@ -1,4 +1,5 @@
-"""CLI command owned by `record`: `s2e record`. See `signtoenglish.cli` for the contract."""
+"""CLI commands owned by `record`: `s2e record` and `s2e studio`. See `signtoenglish.cli` for
+the contract."""
 
 from __future__ import annotations
 
@@ -177,3 +178,67 @@ def register(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     p.add_argument("--height", type=int, default=720)
     p.add_argument("--data-root", default=None, help="default: from configs/paths.local.yaml")
     p.set_defaults(func=_record)
+
+    s = subparsers.add_parser(
+        "studio",
+        help="record in a browser page: big buttons, self-ratings, and a library of takes",
+        description="Opens the recording studio in the browser on this computer. It records "
+        "exactly like `s2e record` (same files, manifests, and checks) and adds buttons, a "
+        "rating for each kept take, and a library that plays every take with its sentence. "
+        "Nothing is uploaded anywhere.",
+    )
+    s.add_argument("--sentences", default="domain/sentences.yaml")
+    s.add_argument(
+        "--signer", default=None, help="short id for the person signing (or type it in the page)"
+    )
+    s.add_argument(
+        "--session", default="home", help="label for the conditions; today's date is added in front"
+    )
+    s.add_argument("--show-conditions", action="store_true", help="tag takes show_conditions")
+    s.add_argument("--camera", type=int, default=0, help="camera index")
+    s.add_argument("--width", type=int, default=1280)
+    s.add_argument("--height", type=int, default=720)
+    s.add_argument("--port", type=int, default=8765, help="local port for the page")
+    s.add_argument("--no-browser", action="store_true", help="do not open the page automatically")
+    s.add_argument("--data-root", default=None, help="default: from configs/paths.local.yaml")
+    s.set_defaults(func=_studio)
+
+
+def _studio(args: argparse.Namespace) -> int:
+    from signtoenglish.common.config import ConfigError, load_paths
+    from signtoenglish.record.camera import CameraSource
+    from signtoenglish.record.prompts import load_prompts
+    from signtoenglish.record.studio import Studio, StudioError, StudioOptions, run_studio
+
+    try:
+        load_prompts(args.sentences)
+    except ConfigError as exc:
+        print(f"ERROR {exc}")
+        return 1
+    data_root = Path(args.data_root) if args.data_root else load_paths().data_root
+    options = StudioOptions(
+        data_root=data_root,
+        sentences_path=Path(args.sentences),
+        tags=(SHOW_CONDITIONS_TAG,) if args.show_conditions else (),
+    )
+    studio = Studio(options, lambda: CameraSource(args.camera, args.width, args.height))
+    try:
+        studio.configure(args.signer, args.session)
+    except StudioError as exc:
+        print(f"ERROR {exc}")
+        return 1
+    camera = studio.open_camera()
+    if camera.get("ok"):
+        print(
+            f"camera {args.camera}: {camera.get('size', '?')}, "
+            f"measured {camera.get('fps', '?')} frames/s"
+        )
+        if camera.get("low_fps"):
+            print(
+                "WARNING the camera delivers fewer than 20 frames/s; add light or close other apps"
+            )
+    else:
+        print(f"WARNING {camera.get('error')}")
+    print(f"recordings go to {data_root}")
+    run_studio(studio, port=args.port, open_browser=not args.no_browser)
+    return 0

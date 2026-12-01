@@ -16,7 +16,7 @@ Everything that can be built without recordings is built and merged: environment
 | 1.1 Extraction and normalization | Done: parity with the Uni-Sign reference pipeline |
 | 1.2 Keypoint cache | Done |
 | 2.1 Model wrapper | Done, **except** the How2Sign reproduction check, which has not produced a score (see "Unfinished") |
-| 2.2 Recording tool, manifests, splits | Tool done and camera-tested by the user. **Recordings not started** |
+| 2.2 Recording tool, manifests, splits | Tool done and camera-tested by the user. Recording studio (`s2e studio`, browser page with self-ratings and a library) added 2026-11-21 on branch `studio`; tested with generated frames and in headless Chromium, **not yet with a real camera in Safari**. **Recordings not started** |
 | 2.3 Zero-shot baseline | Not started; needs recordings |
 | 2.4 Fine-tuning | Not started; needs recordings and the user's sign-off on the training design |
 | 3.1 Streaming engine | Done; 30-minute memory replay passed |
@@ -41,6 +41,9 @@ Everything that can be built without recordings is built and merged: environment
 6. Step 4.2: launcher, README, show runbook, 30-sentence rehearsal.
 
 ## Unfinished and unverified
+
+- **Fixture clip `tests/fixtures/clips/hands_leave.mov` is missing** (found 2026-11-21; not on this Mac anywhere). 15 extraction and video tests fail without it, by design. Restore it from a backup or record a new one and update its documented properties.
+- **Recording studio, untried parts:** the real camera and video playback in Safari. The signer waits for the studio before recording (user decision 2026-11-21).
 
 - **How2Sign reproduction check: not run to completion.** It was started on 2026-11-17 and killed when that session ended, before writing results. The files are downloaded and verified, and the test split is extracted (2,349 files). Command, about 10–14 minutes on a quiet machine (ask the user first; it is a test-set scoring and a job over 10 minutes):
   `uv run --frozen s2e reproduce --pose-dir assets/how2sign/test-pose-rtmpose-192 --labels assets/how2sign/labels.test --checkpoint how2sign --device mps --subset 500 --seed 0 --run-dir runs/repro_how2sign_500`

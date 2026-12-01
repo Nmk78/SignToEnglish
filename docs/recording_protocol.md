@@ -11,6 +11,32 @@ model quality yet.
 This document says nothing about how any sentence is signed. That comes from your ASL
 source and goes into `domain/sentences.yaml` (`asl` and `source`), not here.
 
+## 0. Two ways to record: the studio or the command
+
+Both write the same files, the same manifest rows, and pass the same checks, so takes from
+either can be mixed. Everything below applies to both.
+
+- **The studio** (added 2026-11-21 at the user's request): `uv run --frozen s2e studio`
+  opens a page in the browser on this computer with the camera, big buttons, and a library.
+  After each take you keep it as **Good**, **OK**, or **Unsure** (keys 1, 2, 3) or redo it.
+  The library lists every sentence with its takes, plays any take, shows the English
+  sentence, your ASL version, its signs, and its source, and lets you change a rating. You
+  can pick one sentence to record or let **Auto** choose the sentences with the fewest takes
+  first. Keep the Terminal window open while you record; Ctrl+C there closes the studio.
+  Options: `--signer`, `--session` (also settable in the page), `--show-conditions`,
+  `--camera`, `--port` (default 8765), `--no-browser`, `--data-root`.
+- **The command**: `uv run --frozen s2e record --signer <id> --session <label>`, with an
+  OpenCV window and keys, as described in sections 5 and 6.
+
+Ratings are the signer's own judgement, stored in `data/ratings/domain_ratings.jsonl`
+(`data/ratings.py`), never in the manifests. Nothing uses them yet; how training treats
+"unsure" takes is part of the training design (`CLAUDE.md`, stop point 3).
+
+The studio answers only on 127.0.0.1, refuses any other host name, and every request needs
+the token printed at launch, so other web pages in the same browser cannot reach the camera
+or the recordings [verified by test]. Playback and the live camera in Safari were not yet
+tried on 2026-11-21: the browser trial used Chromium, which cannot play H.264 [inferred].
+
 ## 1. Before the first take
 
 1. **Every sentence has an ASL version from a reliable source**, written in `asl:` with

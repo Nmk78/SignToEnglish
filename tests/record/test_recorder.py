@@ -473,3 +473,25 @@ def test_choose_group_prefers_the_least_used_sentences() -> None:
     assert len(choose_group(ids[:2], {}, 4, random.Random(0))) == 2
     orders = {tuple(choose_group(ids, {}, 4, random.Random(seed))) for seed in range(20)}
     assert len(orders) > 10  # the order and the choice among ties vary
+
+
+def test_on_saved_gets_each_kept_row_once_and_never_a_dropped_take(
+    data_root: Path, make_recorder
+) -> None:
+    redo = [("prompt", 3, "space"), ("recording", 40, "space"), ("review", 2, "r")]
+    recorder, _, _ = make_recorder(redo + ONE_TAKE + QUIT)
+    saved: list[object] = []
+    recorder.on_saved = saved.append
+    summary = recorder.run_clips()
+    assert [getattr(row, "id", None) for row in saved] == summary.accepted
+    assert len(saved) == 1
+
+    settings = RecorderSettings(countdown_s=0.2, group_size=3, tail_s=0.5, min_segment_s=0.5)
+    recorder, _, _ = make_recorder(
+        CONTINUOUS + QUIT, settings=settings, session_id="2026-11-17_desk"
+    )
+    recorder.on_saved = saved.append
+    summary = recorder.run_continuous()
+    rows = load_continuous_rows(manifest_path(data_root, "domain", "takes", "continuous"))
+    assert [getattr(row, "id", None) for row in saved[1:]] == [r.id for r in rows]
+    assert len(rows) == 1
