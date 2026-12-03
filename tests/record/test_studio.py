@@ -8,6 +8,7 @@ The sentence list is a made-up miniature; its `asl` / `source` strings are place
 from __future__ import annotations
 
 import datetime
+import re
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -331,3 +332,24 @@ def test_studio_command_is_registered(capsys: pytest.CaptureFixture[str]) -> Non
         cli.main(["studio", "--help"])
     assert exit_info.value.code == 0
     assert "--signer" in capsys.readouterr().out
+
+
+def _framing_guide(source: str) -> tuple[str, str, list[str]]:
+    """viewBox, preserveAspectRatio, and the shapes of the `framing-guide` SVG in a page."""
+    svg = re.search(r'<svg\s+class(?:Name)?="framing-guide".*?</svg>', source, re.S)
+    assert svg is not None, "no framing guide in the page"
+    tag = svg.group(0)
+    view_box = re.search(r'viewBox="([^"]+)"', tag)
+    aspect = re.search(r'preserveAspectRatio="([^"]+)"', tag)
+    assert view_box is not None and aspect is not None
+    shapes = [" ".join(m.split()) for m in re.findall(r"<(?:rect|ellipse|path)\b[^>]*/>", tag)]
+    return view_box.group(1), aspect.group(1), shapes
+
+
+def test_framing_guide_is_the_same_box_as_on_the_demo_page(repo_root: Path) -> None:
+    # She records in the studio and signs at the show in front of the demo page, so both
+    # must ask her to stand the same way.
+    studio = _framing_guide((repo_root / "src/signtoenglish/record/studio.html").read_text())
+    demo = _framing_guide((repo_root / "web/src/components/CameraView.tsx").read_text())
+    assert len(studio[2]) == 3
+    assert studio == demo
