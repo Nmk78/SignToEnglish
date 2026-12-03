@@ -28,6 +28,7 @@ from signtoenglish.record.recorder import (
     choose_group,
     choose_next,
     session_rank,
+    text_slug,
 )
 
 SENTENCES = {
@@ -35,6 +36,13 @@ SENTENCES = {
     "t02": "Where does your mother live?",
     "t03": "My sister is hungry.",
     "u01": "Where does your friend live?",
+}
+# What each take's file name says about its sentence, written out by hand.
+SLUGS = {
+    "t01": "hello-how-are-you",
+    "t02": "where-does-your-mother-live",
+    "t03": "my-sister-is-hungry",
+    "u01": "where-does-your-friend-live",
 }
 ONE_TAKE = [("prompt", 3, "space"), ("recording", 40, "space"), ("review", 2, "a")]
 QUIT = [("prompt", 1, "q")]
@@ -69,7 +77,9 @@ def test_accepted_take_is_a_real_video_with_the_capture_times(
     assert (row.sign_language, row.text_language) == ("ase", "en")
     assert row.start_ms is None and row.end_ms is None
     assert row.tags == ("show_conditions",)
-    assert row.source_path == f"domain/2026-11-16_desk/{row.sentence_id}_me_take01.mp4"
+    assert row.source_path == (
+        f"domain/2026-11-16_desk/{row.sentence_id}_{SLUGS[row.sentence_id]}_me_take01.mp4"
+    )
     assert _videos(data_root) == [row.source_path]  # no partial file left behind
     assert row.source_sha256 == sha256_file(data_root / row.source_path)
 
@@ -325,12 +335,49 @@ def test_a_leftover_file_is_never_overwritten(data_root: Path, make_recorder) ->
     session_dir = data_root / "domain" / "2026-11-16_desk"
     session_dir.mkdir(parents=True)
     for sentence_id in SENTENCES:
-        (session_dir / f"{sentence_id}_me_take01.mp4").write_bytes(b"left over from a crash")
+        name = f"{sentence_id}_{SLUGS[sentence_id]}_me_take01.mp4"
+        (session_dir / name).write_bytes(b"left over from a crash")
     recorder, _, _ = make_recorder(ONE_TAKE + QUIT)
     recorder.run_clips()
     (row,) = load_clip_rows(manifest_path(data_root, "domain", "takes"))
     assert row.take == 2 and row.source_path.endswith("_me_take02.mp4")
-    assert (session_dir / f"{row.sentence_id}_me_take01.mp4").read_bytes().startswith(b"left")
+    leftover = session_dir / f"{row.sentence_id}_{SLUGS[row.sentence_id]}_me_take01.mp4"
+    assert leftover.read_bytes().startswith(b"left")
+
+
+def test_every_take_file_name_carries_its_sentence(data_root: Path, make_recorder) -> None:
+    recorder, _, _ = make_recorder(ONE_TAKE * 4 + QUIT)
+    recorder.run_clips()
+    rows = load_clip_rows(manifest_path(data_root, "domain", "takes"))
+    assert len(rows) == 4
+    for row in rows:
+        assert (
+            Path(row.source_path).name
+            == f"{row.sentence_id}_{SLUGS[row.sentence_id]}_me_take01.mp4"
+        )
+        assert row.text == SENTENCES[row.sentence_id]  # the manifest still holds the sentence
+
+
+@pytest.mark.parametrize(
+    ("text", "slug"),
+    [
+        ("Hello, how are you?", "hello-how-are-you"),
+        ("Where's the bus stop?", "wheres-the-bus-stop"),
+        ("Where\u2019s the bus stop?", "wheres-the-bus-stop"),  # curly apostrophe
+        ("Caf\u00e9 at 9:30, OK?", "cafe-at-9-30-ok"),
+        ("  Lots   of\tspace / and slashes  ", "lots-of-space-and-slashes"),
+        ("?!", ""),
+    ],
+)
+def test_text_slug_is_lowercase_ascii_words_joined_by_dashes(text: str, slug: str) -> None:
+    assert text_slug(text) == slug
+
+
+def test_text_slug_cuts_at_a_word_boundary() -> None:
+    assert text_slug("one two three four", max_chars=13) == "one-two-three"
+    assert text_slug("one two three four", max_chars=12) == "one-two"
+    assert text_slug("antidisestablishmentarianism is long", max_chars=10) == "antidisest"
+    assert all(len(text_slug("word " * 40, max_chars=n)) <= n for n in range(4, 60))
 
 
 def test_labels_that_cannot_be_file_names_are_refused(make_recorder) -> None:

@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import math
 import random
+import re
+import unicodedata
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -46,6 +48,7 @@ from signtoenglish.record.writer import ClipWriter
 
 DATASET = "domain"
 State = Literal["prompt", "countdown", "recording", "review"]
+SLUG_MAX_CHARS = 50
 
 
 class RecorderError(RuntimeError):
@@ -183,6 +186,27 @@ def check_label(name: str, value: str) -> str:
     if not value or any(not (c.isalnum() or c in "-_.") for c in value) or value.startswith("."):
         raise RecorderError(f"{name} {value!r} may contain only letters, digits, '-', '_', and '.'")
     return value
+
+
+def text_slug(text: str, max_chars: int = SLUG_MAX_CHARS) -> str:
+    """The English sentence as a readable piece of a file name, so a person browsing the
+    folder can tell the takes apart: "Where's your mother?" -> "wheres-your-mother".
+
+    Lowercase ASCII letters and digits joined by '-', cut at a word boundary to at most
+    `max_chars`. Nothing parses it back: the manifest row's `text` is the sentence."""
+    ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    # Apostrophes join their word ("where's" -> "wheres"); the ASCII step already dropped
+    # curly ones.
+    words = re.findall(r"[a-z0-9]+", ascii_text.lower().replace("'", ""))
+    slug = ""
+    for word in words:
+        candidate = f"{slug}-{word}" if slug else word
+        if len(candidate) > max_chars:
+            break
+        slug = candidate
+    if not slug and words:
+        slug = words[0][:max_chars]
+    return slug
 
 
 def _rate(writer: ClipWriter) -> float:
@@ -334,9 +358,9 @@ class Recorder:
                     summary.ended = "done"
                     break
                 prompt = self.prompts[sentence_id]
-                take, rel_path = self._free_take(
-                    last_take.get(sentence_id, 0), f"{sentence_id}_{self.signer_id}"
-                )
+                slug = text_slug(prompt.text)
+                stem = "_".join(part for part in (sentence_id, slug, self.signer_id) if part)
+                take, rel_path = self._free_take(last_take.get(sentence_id, 0), stem)
                 done = sum(min(session[s], target) for s in self.order)
                 heading = (
                     f"{sentence_id}   take {session[sentence_id] + 1} of {target}   "

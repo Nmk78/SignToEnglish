@@ -216,6 +216,12 @@ video. It must end with `VALID`.
 
 - Recordings are written under `data/domain/<session>/` and rows are appended to
   `data/manifests/domain_takes.jsonl` and `data/manifests/domain_continuous_takes.jsonl`.
+  A sentence take's file name carries its sentence so the folder is readable, for example
+  `t02_where-does-your-mother-live_me_take01.mp4` (sentence id, the English text in lower
+  case with dashes, at most 50 characters, signer, take). Continuous takes are named
+  `continuous_<signer>_take01.mp4`; their sentences are listed in the manifest row. The
+  name is for people only: the manifest row's `text` is the sentence, and nothing reads it
+  from the name.
   All of `data/` is git-ignored. Nothing is uploaded anywhere.
 - **Back up `data/`** to another disk after each session. It is not in git and cannot be
   regenerated.
